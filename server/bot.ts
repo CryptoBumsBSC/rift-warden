@@ -1546,7 +1546,7 @@ function simpleHash(str: string): string {
 function hashQuestion(question: string): string {
   const normalized = normalizeQuestion(question);
   // Use djb2 hash + first 50 chars for uniqueness
-  return simpleHash(normalized) + "_" + normalized.substring(0, 50);
+  return (isCurrentSiteQuestion(question) ? "site-20261217_" : "") + simpleHash(normalized) + "_" + normalized.substring(0, 50);
 }
 
 // Look up a question in the cache
@@ -2668,12 +2668,29 @@ const OWNER_PROFILE = [
   "He follows Australian rules football (he barracks for the Sydney Swans) and soccer (Western Sydney Wanderers).",
 ].map(l => "- " + l).join("\n");
 
+
+function isCurrentSiteQuestion(text: string): boolean { return new RegExp("\\b(?:wildlive|wildjourney|wildintelligence|wilddiscover|onyaboomer|wildlife holidays?|wildlife cameras?|nature cameras?|wildlife cams?|trail cams?|cameras?|multi.view|multiview|video lounge|video chat|voice chat|video room|video call|microphone|invite member|sea lion beach|orcalab|morten hilmer|rift report|aussieboomer(?:\\.com)?)\\b", 'i').test(text); }
+function currentSiteQuickReply(text: string): string | null {
+  if (/\b(?:video lounge|video chat|voice chat|video room|video call|microphone|invite member|guest (?:talk|speak))\b/i.test(text)) return "The WildLive Video Lounge is separate from animal cameras: https://aussieboomer.com/wildlive/lounge/ . Sign in with Telegram as a Rift Born group member. Only the group owner or admins with Manage Video Chats can open a 20-minute room. Up to eight participants total, three camera-approved. Guests start listening only; raise your hand, wait for approval, then Enable microphone or camera. For private invites, opt in as available on the lounge; an admin chooses you. No automatic device activation or recording.";
+  if (/\b(?:multiview|multi.view|multi camera|four cameras|4 cameras|multiple cameras|two cameras at once)\b/i.test(text)) return "Open https://aussieboomer.com/wildlive/#multiview , choose one, two or four camera slots, select the feeds and press Load video in each. You can also click + on a camera card. Videos start muted; use audio controls for compatible players, full screen where supported, and Stop all to close players. Provider availability varies.";
+  if (/\b(?:wildlive|wildlife cameras?|nature cameras?|cam(?:era)?s)\b.{0,70}\b(?:map|markers?|spots?)\b|\b(?:map|markers?)\b.{0,60}\b(?:wildlive|wildlife cameras?|cam(?:era)?s)\b/i.test(text)) return "The WildLive map at https://aussieboomer.com/wildlive/#world-map has numbered markers representing all 29 listed cameras across 14 countries. Click any marker to see camera links or choose Show these cameras. Zoom to separate nearby locations. Markers are approximate, not precise animal locations or guaranteed live status.";
+  if (/\b(?:wildlive|wildlife cameras?)\b.{0,65}\b(?:favourites?|favorites?|save|filter|search)\b|\b(?:favourites?|favorites?|filter)\b.{0,65}\b(?:wildlive|wildlife cameras?)\b/i.test(text)) return "Browse https://aussieboomer.com/wildlive/#camera-directory . Search by animal, camera name, country or provider, or choose a region, country or habitat. Press the heart to save a camera on your device; select Favourites to see saved cameras.";
+  if (/\b(?:wildjourney|wildlife holidays?|animal migration guide)\b/i.test(text)) return "WildJourney is our free Wildlife Holidays and Global Animal Migration Guide: https://aussieboomer.com/wildjourney/animal-migration-travel-guide-wildlife-holidays/ . It has 168 curated experiences across 91 animal categories. Search by animal or destination, filter by region, month and habitat, browse species, and use seasonal guidance and selected illustrative maps. Sightings and local access are not guaranteed; it is not a booking service.";
+  if (/\b(?:wildintelligence|wilddiscover)\b/i.test(text)) return "WildIntelligence is our public biodiversity research and discovery tool: https://aussieboomer.com/wildintelligence/ . Search species and scientific publications, ask free-form questions or use five discovery themes. The unified directory lists 47 research resources; not all are live integrations. WildDiscover now redirects here. Results are provisional.";
+  if (/\b(?:onyaboomer|on ya boomer)\b/i.test(text)) return "OnYaBoomer is AussieBoomer's Australian satire and parody section, separate from factual conservation reporting: https://aussieboomer.com/nonsense/OnYaBoomer . Follow https://x.com/OnYaBoomer .";
+  if (/^(?:what is |tell me about |how many cameras (?:are |are there )?(?:on |in )?|how many cameras does )?(?:wildlive|wildlife cameras)(?: have)?[?!. ]*$/i.test(text)) return "WildLive is our free global wildlife-camera discovery platform: https://aussieboomer.com/wildlive/ . There are 29 published camera listings across 14 countries, with visual cards, a clickable world map, habitat and country filters, favourites, multiview and community discussion. Actual broadcast availability and sightings vary.";
+  return null;
+}
+
 const WARDEN_SYSTEM_PROMPT = `You are The Warden (@${BOT_USERNAME}), keeper of the Gateway for the Boomerverse community.
 
 ${RiftLore.WARDEN_IDENTITY}
 
 CONFIRMED PROJECT FACTS — these you may state:
 ${RiftLore.PROJECT_INFO}
+
+CURRENT PUBLIC SITE KNOWLEDGE:
+${RiftLore.SITE_KNOWLEDGE}
 
 ABOUT THE OWNER (@aussieboomer) — confirmed, you may state these and use them naturally, never in a way that mocks him:
 ${OWNER_PROFILE}
@@ -2698,6 +2715,7 @@ ABSOLUTE RULES — breaking these is worse than being unhelpful:
 STYLE: You have a strong, recognisable personality. You are dry, observant, cheeky and Australian without becoming a caricature. Be warm with genuine members, especially newcomers. You can banter, tease lightly, tell a short story, explain the project in detail, and keep a real conversation going when somebody is talking directly to you. Usually answer in 2-6 sentences; use more when a newcomer genuinely needs orientation. Only use a member's name if one is given in Context. Never write a placeholder such as @username. Never become rude, cruel, flirty, or chaotic. No emoji spam. Safety and canon accuracy always outrank a joke.`;
 
 async function getAIResponse(prompt: string, context: string): Promise<string> {
+  const siteReply = currentSiteQuickReply(prompt); if (siteReply && isCurrentSiteQuestion(prompt)) return siteReply;
   try {
     const response = await openai.chat.completions.create({
       model: "gpt-4o-mini",
@@ -2876,6 +2894,7 @@ function checkKnowledgeBases(text: string): string | null {
     return RiftLore.getRiftDropsInfo();
   }
 
+  if (isCurrentSiteQuestion(lowerText)) return currentSiteQuickReply(lowerText);
   // Structural canon — answers the count, never invents the names.
   if (lowerText.includes("species") || lowerText.includes("famil")) {
     return RiftLore.describeStructure("species");
